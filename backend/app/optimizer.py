@@ -26,8 +26,8 @@ where n = number of tanks, m = number of cargos.
 
 from __future__ import annotations
 
-from collections import deque
-from typing import Deque, List, Tuple
+import heapq
+from typing import List
 
 from app.models import AllocationEntry, Cargo, OptimizationResult, Tank
 
@@ -55,10 +55,9 @@ def optimize(cargos: List[Cargo], tanks: List[Tank]) -> OptimizationResult:
     total_cargo_volume = sum(c.volume for c in cargos)
     total_tank_capacity = sum(t.capacity for t in tanks)
 
-    # Work with mutable copies – sort largest first for a clean allocation.
-    cargo_queue: Deque[Tuple[str, float]] = deque(
-        sorted(((c.id, c.volume) for c in cargos), key=lambda x: -x[1])
-    )
+    # Use a max-heap so each next tank gets the largest remaining cargo.
+    max_heap: list[tuple[float, str]] = [(-c.volume, c.id) for c in cargos if c.volume > 0]
+    heapq.heapify(max_heap)
     tank_list: List[Tank] = sorted(tanks, key=lambda t: -t.capacity)
 
     allocations: List[AllocationEntry] = []
@@ -68,8 +67,13 @@ def optimize(cargos: List[Cargo], tanks: List[Tank]) -> OptimizationResult:
     for tank in tank_list:
         space_left = tank.capacity
 
-        while space_left > 0 and cargo_queue:
-            cargo_id, cargo_remaining = cargo_queue[0]
+        while space_left > 0 and max_heap:
+            neg_volume, cargo_id = heapq.heappop(max_heap)
+            cargo_remaining = remaining[cargo_id]
+
+            # Skip stale heap entries created before a prior partial update.
+            if cargo_remaining <= 0 or abs((-neg_volume) - cargo_remaining) > 1e-9:
+                continue
 
             loaded = min(space_left, cargo_remaining)
             space_left -= loaded
@@ -86,11 +90,8 @@ def optimize(cargos: List[Cargo], tanks: List[Tank]) -> OptimizationResult:
                 )
             )
 
-            if remaining[cargo_id] == 0:
-                cargo_queue.popleft()
-            else:
-                # Partial fill: update the remaining volume for this cargo.
-                cargo_queue[0] = (cargo_id, remaining[cargo_id])
+            if remaining[cargo_id] > 0:
+                heapq.heappush(max_heap, (-remaining[cargo_id], cargo_id))
 
             # A tank can only hold one cargo type – stop after the first
             # cargo has been assigned to this tank.

@@ -176,3 +176,19 @@ class TestOptimizeEdgeCases:
         tanks = [Tank(id="T1", capacity=333.33)]
         result = optimize(cargos, tanks)
         assert result.total_loaded_volume == 333.33
+
+    def test_picks_largest_remaining_for_next_tank(self):
+        """After a partial allocation, next tank should take the largest remaining cargo."""
+        cargos = [Cargo(id="C1", volume=120), Cargo(id="C2", volume=70)]
+        tanks = [Tank(id="T1", capacity=100), Tank(id="T2", capacity=70)]
+
+        result = optimize(cargos, tanks)
+
+        assert result.total_loaded_volume == 170
+        by_tank = {entry.tank_id: entry for entry in result.allocations}
+        assert by_tank["T1"].cargo_id == "C1"
+        assert by_tank["T1"].allocated_volume == 100
+        assert by_tank["T2"].cargo_id == "C2"
+        assert by_tank["T2"].allocated_volume == 70
+
+        assert result.unallocated_cargo == [Cargo(id="C1", volume=20)]
